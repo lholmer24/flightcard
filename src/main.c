@@ -30,6 +30,7 @@
 
 #define PIN_BUTTON_A 12
 #define PIN_BUTTON_B 13
+#define PIN_BUTTON_X 14
 
 #define BUTTON_DEBOUNCE_MS 40u
 #define BRIGHTNESS_STEP 0.05f
@@ -44,6 +45,7 @@ typedef struct {
 
 static button_t button_a = { .pin = PIN_BUTTON_A };
 static button_t button_b = { .pin = PIN_BUTTON_B };
+static button_t button_x = { .pin = PIN_BUTTON_X };
 
 static TaskHandle_t display_handle;
 static TaskHandle_t net_handle;
@@ -99,6 +101,16 @@ static void adjust_brightness(float *brightness, int direction)
     LOG_I("brightness: %.2f", (double)value);
 }
 
+static void toggle_palette(int *palette)
+{
+    *palette = (*palette == FC_PALETTE_AMBER) ? FC_PALETTE_CABIN
+                                              : FC_PALETTE_AMBER;
+    ui_set_palette(*palette);
+    config_store_mutable()->palette = (uint8_t)*palette;
+    if (!config_store_save()) LOG_E("palette: save failed");
+    LOG_I("palette: %s", *palette == FC_PALETTE_AMBER ? "amber" : "cabin");
+}
+
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
 {
     (void)task;
@@ -146,6 +158,9 @@ static void display_task(void *arg)
         }
         if (button_press_event(&button_b, now)) {
             adjust_brightness(&brightness, -1);
+        }
+        if (button_press_event(&button_x, now)) {
+            toggle_palette(&palette);
         }
 
         if (demo) {
@@ -242,6 +257,7 @@ int main(void)
 
     button_init(&button_a);
     button_init(&button_b);
+    button_init(&button_x);
 
     config_store_init();
     const config_t *cfg = config_store_get();

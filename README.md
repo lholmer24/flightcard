@@ -17,7 +17,7 @@ Features:
   route, altitude, speed, distance).
 - Ranks nearby aircraft by apparent size, with altitude/radius/speed filters.
 - Buttons A and B adjust the backlight brightness in 0.05 steps from 0.05 to
-  0.50.
+  0.50; button X toggles between the cabin and amber palettes.
 - WiFi credentials and monitoring location can be baked in at build time or
   provisioned over the USB serial CLI.
 - Hardware watchdog, bounded network timeouts and separate core affinities so

@@ -18,6 +18,7 @@
 #include "queue.h"
 #include "task.h"
 
+#include "hardware/gpio.h"
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 
@@ -27,6 +28,23 @@
 #define NET_STACK_WORDS     (16 * 1024 / 4)
 #define SUPER_STACK_WORDS   (2 * 1024 / 4)
 
+#define PIN_BUTTON_A 12
+#define PIN_BUTTON_B 13
+
+#define BUTTON_DEBOUNCE_MS 40u
+#define BRIGHTNESS_STEP 0.05f
+#define BRIGHTNESS_MIN_STEP 1
+#define BRIGHTNESS_MAX_STEP 10
+
+typedef struct {
+    uint8_t pin;
+    bool down;
+    uint32_t changed_ms;
+} button_t;
+
+static button_t button_a = { .pin = PIN_BUTTON_A };
+static button_t button_b = { .pin = PIN_BUTTON_B };
+
 static TaskHandle_t display_handle;
 static TaskHandle_t net_handle;
 static TaskHandle_t super_handle;
@@ -34,6 +52,52 @@ static volatile uint32_t display_heartbeat;
 
 static void display_task(void *arg);
 static void supervisor_task(void *arg);
+
+static void button_init(button_t *button)
+{
+    gpio_init(button->pin);
+    gpio_set_dir(button->pin, GPIO_IN);
+    gpio_pull_up(button->pin);
+    button->down = !gpio_get(button->pin);
+    button->changed_ms = (uint32_t)fc_monotonic_ms();
+}
+
+/* Returns true once for each debounced press (buttons are active low). */
+static bool button_press_event(button_t *button, uint32_t now)
+{
+    bool raw = !gpio_get(button->pin);
+    if (raw == button->down) {
+        button->changed_ms = now;
+        return false;
+    }
+    if ((uint32_t)(now - button->changed_ms) < BUTTON_DEBOUNCE_MS) {
+        return false;
+    }
+    button->down = raw;
+    button->changed_ms = now;
+    return raw;
+}
+
+static int brightness_index(float brightness)
+{
+    return (int)(brightness / BRIGHTNESS_STEP + 0.5f);
+}
+
+static void adjust_brightness(float *brightness, int direction)
+{
+    int current = brightness_index(*brightness);
+    int step = current + direction;
+    if (step < BRIGHTNESS_MIN_STEP) step = BRIGHTNESS_MIN_STEP;
+    if (step > BRIGHTNESS_MAX_STEP) step = BRIGHTNESS_MAX_STEP;
+    if (step == current) return;
+
+    float value = (float)step * BRIGHTNESS_STEP;
+    *brightness = value;
+    display_set_backlight(value);
+    config_store_mutable()->fixed_brightness = value;
+    if (!config_store_save()) LOG_E("brightness: save failed");
+    LOG_I("brightness: %.2f", (double)value);
+}
 
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
 {
@@ -76,6 +140,13 @@ static void display_task(void *arg)
     for (;;) {
         display_heartbeat++;
         uint32_t now = (uint32_t)fc_monotonic_ms();
+
+        if (button_press_event(&button_a, now)) {
+            adjust_brightness(&brightness, 1);
+        }
+        if (button_press_event(&button_b, now)) {
+            adjust_brightness(&brightness, -1);
+        }
 
         if (demo) {
             if ((uint32_t)(now - demo_phase_ms) >= 6000u) {
@@ -168,6 +239,9 @@ int main(void)
 {
     stdio_init_all();
     sleep_ms(150);
+
+    button_init(&button_a);
+    button_init(&button_b);
 
     config_store_init();
     const config_t *cfg = config_store_get();

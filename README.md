@@ -16,6 +16,8 @@ Features:
 - Clock plus a route-band card for the best current flight (callsign, type,
   route, altitude, speed, distance).
 - Ranks nearby aircraft by apparent size, with altitude/radius/speed filters.
+- Buttons A and B adjust the backlight brightness in 0.05 steps from 0.05 to
+  0.50.
 - WiFi credentials and monitoring location can be baked in at build time or
   provisioned over the USB serial CLI.
 - Hardware watchdog, bounded network timeouts and separate core affinities so

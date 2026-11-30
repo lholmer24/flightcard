@@ -5,6 +5,7 @@
  */
 #include "ui.h"
 #include "format.h"
+#include "log.h"
 #include "sprite.h"
 #include "types.h"
 #include "clock.h"
@@ -66,6 +67,13 @@ static int clock_last_year = -9999;
 static int clock_last_yday = -1;
 static int clock_last_hour = -1;
 static int clock_last_min = -1;
+
+#define DEBUG_LINES 12
+static lv_obj_t *debug_layer;
+static lv_obj_t *debug_title;
+static lv_obj_t *debug_status;
+static lv_obj_t *debug_rule;
+static lv_obj_t *debug_lines[DEBUG_LINES];
 
 static uint16_t rgb565(uint32_t rgb)
 {
@@ -274,6 +282,14 @@ static void apply_colours(void)
     lv_obj_set_style_bg_color(header_rule, lv_color_hex(pal_dim), 0);
     lv_obj_set_style_bg_color(stats_rule, lv_color_hex(pal_dim), 0);
     lv_obj_set_style_bg_color(arrow_shaft, lv_color_hex(pal_secondary), 0);
+
+    lv_obj_set_style_text_color(debug_title, lv_color_hex(pal_primary), 0);
+    lv_obj_set_style_text_color(debug_status, lv_color_hex(pal_secondary), 0);
+    lv_obj_set_style_bg_color(debug_rule, lv_color_hex(pal_dim), 0);
+    for (int i = 0; i < DEBUG_LINES; i++) {
+        lv_obj_set_style_text_color(debug_lines[i], lv_color_hex(pal_secondary), 0);
+    }
+
     set_route_colours();
     fill_arrow_head();
     fill_sprite();
@@ -367,6 +383,19 @@ void ui_init(void)
     lv_obj_set_pos(arrow_head_img, 235, 151);
     lv_image_set_src(arrow_head_img, &arrow_head_dsc);
 
+    debug_layer = make_layer(scr);
+    lv_obj_set_style_bg_color(debug_layer, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(debug_layer, LV_OPA_COVER, 0);
+    debug_title = make_label(debug_layer, &fc_font_body, 18, 30, pal_primary);
+    lv_label_set_text(debug_title, "NETWORK DEBUG");
+    debug_status = make_label(debug_layer, &fc_font_date, 18, 52, pal_secondary);
+    debug_rule = make_rule(debug_layer, 18, 60, 284, pal_dim);
+    for (int i = 0; i < DEBUG_LINES; i++) {
+        debug_lines[i] = make_label(debug_layer, &fc_font_small, 18,
+                                    78 + i * 13, pal_secondary);
+    }
+    lv_obj_add_flag(debug_layer, LV_OBJ_FLAG_HIDDEN);
+
     apply_colours();
     ui_show_clock();
 }
@@ -413,6 +442,38 @@ void ui_show_clock(void)
     lv_obj_add_flag(card_layer, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(clock_layer, LV_OBJ_FLAG_HIDDEN);
     apply_clock_text();
+}
+
+void ui_show_debug(bool visible)
+{
+    if (visible) {
+        lv_obj_move_foreground(debug_layer);
+        lv_obj_remove_flag(debug_layer, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(debug_layer, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_invalidate(lv_screen_active());
+}
+
+void ui_update_debug(const char *status)
+{
+    lv_label_set_text(debug_status, status != NULL ? status : "");
+
+    static fc_log_entry_t entries[DEBUG_LINES];
+    size_t count = fc_log_history_snapshot(entries, DEBUG_LINES);
+    for (int i = 0; i < DEBUG_LINES; i++) {
+        if ((size_t)i < count) {
+            char line[FC_LOG_TEXT_MAX];
+            snprintf(line, sizeof(line), "%4lus %.40s",
+                     (unsigned long)(entries[i].ms / 1000u), entries[i].text);
+            lv_label_set_text(debug_lines[i], line);
+            uint32_t colour = entries[i].text[0] == 'I' ? pal_secondary
+                                                        : pal_primary;
+            lv_obj_set_style_text_color(debug_lines[i], lv_color_hex(colour), 0);
+        } else {
+            lv_label_set_text(debug_lines[i], "");
+        }
+    }
 }
 
 void ui_show_card(const card_msg_t *msg)

@@ -31,6 +31,7 @@
 #define PIN_BUTTON_A 12
 #define PIN_BUTTON_B 13
 #define PIN_BUTTON_X 14
+#define PIN_BUTTON_Y 15
 
 #define BUTTON_DEBOUNCE_MS 40u
 #define BRIGHTNESS_STEP 0.05f
@@ -46,6 +47,7 @@ typedef struct {
 static button_t button_a = { .pin = PIN_BUTTON_A };
 static button_t button_b = { .pin = PIN_BUTTON_B };
 static button_t button_x = { .pin = PIN_BUTTON_X };
+static button_t button_y = { .pin = PIN_BUTTON_Y };
 
 static TaskHandle_t display_handle;
 static TaskHandle_t net_handle;
@@ -111,6 +113,38 @@ static void toggle_palette(int *palette)
     LOG_I("palette: %s", *palette == FC_PALETTE_AMBER ? "amber" : "cabin");
 }
 
+static const char *wifi_state_name(int state)
+{
+    switch (state) {
+    case 0: return "down";
+    case 1: return "join";
+    case 2: return "up";
+    default: return "?";
+    }
+}
+
+static const char *net_phase_name(int phase)
+{
+    switch (phase) {
+    case 0: return "idle";
+    case 1: return "wifi";
+    case 2: return "ntp";
+    case 3: return "feed";
+    case 4: return "https";
+    default: return "?";
+    }
+}
+
+static void update_network_debug(void)
+{
+    char status[80];
+    snprintf(status, sizeof(status), "wifi:%s net:%s clk:%s hb:%lu",
+             wifi_state_name(g_wifi_state), net_phase_name(g_net_phase),
+             clock_is_valid() ? "ok" : "no",
+             (unsigned long)g_net_heartbeat);
+    ui_update_debug(status);
+}
+
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
 {
     (void)task;
@@ -146,6 +180,8 @@ static void display_task(void *arg)
     uint32_t demo_phase_ms = (uint32_t)fc_monotonic_ms();
     unsigned demo_index = 0;
     bool demo_showing_card = false;
+    bool network_debug = false;
+    uint32_t network_debug_ms = 0;
 
     watchdog_enable(8000, false);
 
@@ -161,6 +197,19 @@ static void display_task(void *arg)
         }
         if (button_press_event(&button_x, now)) {
             toggle_palette(&palette);
+        }
+        if (button_press_event(&button_y, now)) {
+            network_debug = !network_debug;
+            ui_show_debug(network_debug);
+            if (network_debug) {
+                update_network_debug();
+                network_debug_ms = now;
+            }
+            LOG_I("display: network debug %s", network_debug ? "on" : "off");
+        }
+        if (network_debug && (uint32_t)(now - network_debug_ms) >= 500u) {
+            network_debug_ms = now;
+            update_network_debug();
         }
 
         if (demo) {
@@ -255,9 +304,11 @@ int main(void)
     stdio_init_all();
     sleep_ms(150);
 
+    fc_log_init();
     button_init(&button_a);
     button_init(&button_b);
     button_init(&button_x);
+    button_init(&button_y);
 
     config_store_init();
     const config_t *cfg = config_store_get();

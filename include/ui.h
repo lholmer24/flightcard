@@ -18,4 +18,8 @@ void ui_set_palette(int mode);       /* FC_PALETTE_CABIN / AMBER */
 int ui_palette(void);
 void ui_refresh_sprite(void);
 
+/* Network debug view: a full-screen log overlay with a status line. */
+void ui_show_debug(bool visible);
+void ui_update_debug(const char *status);
+
 #endif /* FC_UI_H */

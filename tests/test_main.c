@@ -11,6 +11,7 @@
 #include "format.h"
 #include "http.h"
 #include "json.h"
+#include "log.h"
 #include "ntp.h"
 #include "ranking.h"
 #include "sprite.h"
@@ -339,6 +340,54 @@ static void test_config_cli(void)
     CHECK(cli_execute(&cfg, "reboot", out, sizeof(out)) == CLI_ACTION_REBOOT);
 }
 
+static void set_wire_crc(uint8_t *buf, size_t len)
+{
+    memset(buf + 8, 0, 4);
+    uint32_t crc = fc_crc32(buf, len);
+    buf[8] = (uint8_t)crc;
+    buf[9] = (uint8_t)(crc >> 8);
+    buf[10] = (uint8_t)(crc >> 16);
+    buf[11] = (uint8_t)(crc >> 24);
+}
+
+static void test_config_v1_migration(void)
+{
+    config_t old;
+    config_defaults(&old);
+    snprintf(old.wifi_ssid, sizeof(old.wifi_ssid), "OldNet");
+    old.palette = FC_PALETTE_AMBER;
+    old.fixed_brightness = 0.35f;
+    old.seed_epoch = 1795211220u;
+
+    uint8_t v2[256];
+    CHECK(config_serialize(&old, v2, sizeof(v2)) == 172);
+
+    uint8_t v1[176] = {0};
+    memcpy(v1, v2, 160);
+    v1[160] = 0;             /* removed auto_brightness */
+    v1[161] = v2[160];       /* palette */
+    v1[162] = v2[161];       /* wifi_power_save */
+    v1[163] = v2[162];       /* demo_mode */
+    memcpy(v1 + 164, v2 + 164, 4);
+    /* v1[168..171] was night_lux */
+    memcpy(v1 + 172, v2 + 168, 4);
+    v1[4] = 1;               /* version 1 */
+    v1[6] = 176;             /* wire size 176 */
+    set_wire_crc(v1, sizeof(v1));
+
+    config_t migrated;
+    CHECK(config_deserialize(&migrated, v1, sizeof(v1)));
+    CHECK_STR(migrated.wifi_ssid, "OldNet");
+    CHECK(migrated.palette == FC_PALETTE_AMBER);
+    CHECK(fabsf(migrated.fixed_brightness - 0.35f) < 0.0001f);
+    CHECK(migrated.seed_epoch == 1795211220u);
+
+    v1[161] = 0;             /* old palette "auto" */
+    set_wire_crc(v1, sizeof(v1));
+    CHECK(config_deserialize(&migrated, v1, sizeof(v1)));
+    CHECK(migrated.palette == FC_PALETTE_CABIN);
+}
+
 static void test_demo_sprite(void)
 {
     const card_msg_t *card = fc_demo_card(0);
@@ -359,6 +408,18 @@ static void test_demo_sprite(void)
     CHECK_STR(fc_type_name("A388"), "Airbus A380-800");
     CHECK(fc_type_span("A388") > 79.0f && fc_type_span("A388") < 81.0f);
     CHECK(fc_type_lookup("NOPE") == NULL);
+}
+
+static void test_log_history(void)
+{
+    fc_log_init();
+    for (int i = 0; i < 5; i++) fc_log("history %d", i);
+
+    fc_log_entry_t entries[4];
+    size_t count = fc_log_history_snapshot(entries, 4);
+    CHECK(count == 4);
+    CHECK(strstr(entries[0].text, "history 1") != NULL);
+    CHECK(strstr(entries[3].text, "history 4") != NULL);
 }
 
 static void test_clock(void)
@@ -387,7 +448,9 @@ int main(void)
     test_http();
     test_dns_ntp();
     test_config_cli();
+    test_config_v1_migration();
     test_demo_sprite();
+    test_log_history();
     test_clock();
 
     printf("%d checks, %d failures\n", checks, failures);

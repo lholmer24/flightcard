@@ -40,6 +40,7 @@
 #endif
 
 #define CONFIG_WIRE_SIZE 172u
+#define CONFIG_V1_WIRE_SIZE 176u
 #define CONFIG_RECORD_SIZE 256u
 #define CONFIG_SECTOR_COUNT 2u
 
@@ -177,16 +178,26 @@ static bool plausible(const config_t *cfg)
 
 bool config_deserialize(config_t *cfg, const uint8_t *buf, size_t len)
 {
-    if (cfg == NULL || buf == NULL || len < CONFIG_WIRE_SIZE) return false;
+    if (cfg == NULL || buf == NULL || len < 12) return false;
     if (get_u32(buf + 0) != FC_CONFIG_MAGIC) return false;
-    if (get_u16(buf + 4) != FC_CONFIG_VERSION) return false;
-    if (get_u16(buf + 6) != CONFIG_WIRE_SIZE) return false;
+
+    uint16_t version = get_u16(buf + 4);
+    uint16_t wire_size = get_u16(buf + 6);
+    size_t payload;
+    if (version == 1 && wire_size == CONFIG_V1_WIRE_SIZE) {
+        payload = CONFIG_V1_WIRE_SIZE;
+    } else if (version == FC_CONFIG_VERSION && wire_size == CONFIG_WIRE_SIZE) {
+        payload = CONFIG_WIRE_SIZE;
+    } else {
+        return false;
+    }
+    if (len < payload) return false;
 
     uint32_t stored = get_u32(buf + 8);
-    uint8_t tmp[CONFIG_WIRE_SIZE];
-    memcpy(tmp, buf, CONFIG_WIRE_SIZE);
+    uint8_t tmp[CONFIG_V1_WIRE_SIZE];
+    memcpy(tmp, buf, payload);
     memset(tmp + 8, 0, 4);
-    if (fc_crc32(tmp, CONFIG_WIRE_SIZE) != stored) return false;
+    if (fc_crc32(tmp, payload) != stored) return false;
 
     config_t c;
     memset(&c, 0, sizeof(c));
@@ -205,11 +216,23 @@ bool config_deserialize(config_t *cfg, const uint8_t *buf, size_t len)
     c.poll_seconds = get_u16(buf + 126);
     memcpy(c.timezone, buf + 128, 31);
     c.timezone[31] = '\0';
-    c.palette = buf[160];
-    c.wifi_power_save = buf[161];
-    c.demo_mode = buf[162];
-    c.fixed_brightness = get_f32(buf + 164);
-    c.seed_epoch = get_u32(buf + 168);
+
+    if (payload == CONFIG_V1_WIRE_SIZE) {
+        /* Version 1 had auto_brightness before palette and night_lux before
+         * seed_epoch. Ignore the removed fields; "auto" becomes cabin. */
+        c.palette = buf[161];
+        if (c.palette == 0) c.palette = FC_PALETTE_CABIN;
+        c.wifi_power_save = buf[162];
+        c.demo_mode = buf[163];
+        c.fixed_brightness = get_f32(buf + 164);
+        c.seed_epoch = get_u32(buf + 172);
+    } else {
+        c.palette = buf[160];
+        c.wifi_power_save = buf[161];
+        c.demo_mode = buf[162];
+        c.fixed_brightness = get_f32(buf + 164);
+        c.seed_epoch = get_u32(buf + 168);
+    }
 
     if (!plausible(&c)) return false;
     *cfg = c;

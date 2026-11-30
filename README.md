@@ -17,7 +17,8 @@ Features:
   route, altitude, speed, distance).
 - Ranks nearby aircraft by apparent size, with altitude/radius/speed filters.
 - Buttons A and B adjust the backlight brightness in 0.05 steps from 0.05 to
-  0.50; button X toggles between the cabin and amber palettes.
+  0.50; button X toggles between the cabin and amber palettes; button Y shows
+  a live network debug log.
 - WiFi credentials and monitoring location can be baked in at build time or
   provisioned over the USB serial CLI.
 - Hardware watchdog, bounded network timeouts and separate core affinities so
@@ -235,7 +236,7 @@ make -C tests run
 
 The test build regenerates `assets/generated/` from the checked-in fonts,
 sprites, type table and certificates. A healthy run ends with
-`117 checks, 0 failures`. See [`tests/README.md`](tests/README.md) for the
+`128 checks, 0 failures`. See [`tests/README.md`](tests/README.md) for the
 optional LVGL render probe.
 
 ## How it works
@@ -257,6 +258,8 @@ certificate PEMs. Nothing generated is committed.
 - **No WiFi / join timeout:** the Pico 2 W is 2.4 GHz only. Check the SSID is
   a 2.4 GHz network and that the password is correct. `show` reports the WiFi
   state; a marginal 5 V supply can also cause association failures.
+- **Network diagnosis:** press **Y** to show the on-screen network log with
+  WiFi, NTP, DNS/TLS and feed connection attempts. Press **Y** again to return.
 - **Display shifted or clipped:** the driver assumes the PIM715's 320 × 240
   landscape panel with offsets of zero. Check `ST7789_X_OFFSET` /
   `ST7789_Y_OFFSET` and `ST7789_ROTATION_MADCTL` in `src/display.c` if a panel

@@ -36,7 +36,7 @@
 #define BUTTON_DEBOUNCE_MS 40u
 #define BRIGHTNESS_STEP 0.05f
 #define BRIGHTNESS_MIN_STEP 1
-#define BRIGHTNESS_MAX_STEP 16
+#define BRIGHTNESS_MAX_STEP 20
 
 typedef struct {
     uint8_t pin;

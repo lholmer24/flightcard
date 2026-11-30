@@ -94,7 +94,7 @@ For display testing without WiFi, use `set demo 1`, `save`, `reboot`.
 
 ## Controls
 
-- **A / B**: backlight brightness up/down in 0.05 steps (0.05–0.80).
+- **A / B**: backlight brightness up/down.
 - **X**: toggle the cabin and amber colour palettes.
 - **Y**: toggle the on-screen network debug log.
 

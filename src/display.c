@@ -2,6 +2,7 @@
  * Flightcard - ST7789V + LVGL display driver.
  *
  * SPI0: SCK GP18, MOSI GP19, CS GP17, DC GP16, backlight GP20.
+ * RGB LED GP26-28 is unused and held off.
  * The PIM715 pack has no reset GPIO, so use ST7789 software reset.
  *
  * SPDX-License-Identifier: MIT
@@ -23,6 +24,16 @@
 #define PIN_BL 20
 #define PIN_SCK 18
 #define PIN_MOSI 19
+
+/*
+ * PIM715 RGB LED (GP28 = red, GP27 = green, GP26 = blue). It is sunk by an
+ * AP2502, so the pins are active low: driving them high keeps the LED off.
+ * The firmware does not use the LED, but an uninitialised pin floats and makes
+ * it glow dimly, so park all three channels off.
+ */
+#define PIN_LED_R 28
+#define PIN_LED_G 27
+#define PIN_LED_B 26
 
 #define ST7789_SWRESET 0x01
 #define ST7789_SLPOUT 0x11
@@ -243,8 +254,20 @@ static void st7789_init(void)
     sleep_ms(100);
 }
 
+static void led_off_init(void)
+{
+    const uint pins[] = { PIN_LED_R, PIN_LED_G, PIN_LED_B };
+    for (unsigned i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
+        gpio_init(pins[i]);
+        gpio_set_dir(pins[i], GPIO_OUT);
+        gpio_put(pins[i], 1);
+    }
+}
+
 void display_init(void)
 {
+    led_off_init();
+
     gpio_init(PIN_CS);
     gpio_init(PIN_DC);
     gpio_set_dir(PIN_CS, GPIO_OUT);

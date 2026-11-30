@@ -97,7 +97,7 @@ static void show_help(char *out, size_t cap)
            "  set radius <km>\n"
            "  set ceiling <ft>\n"
            "  set poll <seconds>\n"
-           "  set tz <Europe/London|UTC|UTC+01:00|+5.5>\n"
+           "  set tz <Area/City|UTC+01:00|+5.5>\n"
            "  set palette <cabin|amber>\n"
            "  set brightness <0..1>\n"
            "  set demo <0|1>\n"
@@ -290,18 +290,13 @@ cli_action_t cli_execute(config_t *cfg, const char *line,
         return CLI_ACTION_NONE;
     }
     if (strcasecmp(key, "tz") == 0) {
-        int offset;
         if (strlen(a) >= sizeof(cfg->timezone)) {
             append(out, cap, "error: timezone too long\n");
             return CLI_ACTION_NONE;
         }
-        if (strcasecmp(a, "Europe/London") != 0
-            && strcasecmp(a, "Europe/Dublin") != 0
-            && strcasecmp(a, "Europe/Lisbon") != 0
-            && strcasecmp(a, "UTC") != 0
-            && strcasecmp(a, "GMT") != 0
-            && !fc_parse_fixed_offset(a, &offset)) {
-            append(out, cap, "error: unrecognised timezone\n");
+        if (!fc_timezone_valid(a)) {
+            append(out, cap,
+                   "error: unrecognised timezone (use Area/City or UTC+HH:MM)\n");
             return CLI_ACTION_NONE;
         }
         snprintf(cfg->timezone, sizeof(cfg->timezone), "%s", a);

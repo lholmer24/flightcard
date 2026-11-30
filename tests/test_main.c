@@ -64,6 +64,26 @@ static void test_timezone(void)
     CHECK(fc_tz_offset_at(1782864000u, "Europe/London") == 3600); /* 2026-07-01 */
     CHECK(fc_tz_offset_at(1795211220u, "UTC") == 0);
 
+    CHECK(fc_timezone_valid("America/New_York"));
+    CHECK(fc_timezone_valid("US/Eastern"));
+    CHECK(fc_timezone_valid("Asia/Tokyo"));
+    CHECK(fc_timezone_valid("UTC+05:30"));
+    CHECK(!fc_timezone_valid("Not/AZone"));
+
+    CHECK(fc_tz_offset_at(1795211220u, "America/New_York") == -5 * 3600);
+    CHECK(fc_tz_offset_at(1782864000u, "America/New_York") == -4 * 3600);
+    CHECK(fc_tz_offset_at(1795211220u, "Asia/Tokyo") == 9 * 3600);
+    CHECK(fc_tz_offset_at(1782864000u, "Europe/Berlin") == 2 * 3600);
+    CHECK(fc_tz_offset_at(1782864000u, "Australia/Sydney") == 10 * 3600);
+    CHECK(fc_tz_offset_at(1795211220u, "Australia/Sydney") == 11 * 3600);
+    CHECK(fc_tz_offset_at(1795211220u, "Pacific/Auckland") == 13 * 3600);
+    CHECK(fc_tz_offset_at(1795211220u, "America/St_Johns") == -12600);
+    CHECK(fc_tz_offset_at(1795211220u, "Europe/Dublin") == 0);
+
+    struct tm ny;
+    fc_localtime(1795211220u, "America/New_York", &ny);
+    CHECK(ny.tm_hour == 16);
+
     int off = 0;
     CHECK(fc_parse_fixed_offset("UTC+01:00", &off) && off == 3600);
     CHECK(fc_parse_fixed_offset("UTC-5", &off) && off == -18000);
@@ -336,6 +356,10 @@ static void test_config_cli(void)
     CHECK(cfg.palette == FC_PALETTE_AMBER);
     cli_execute(&cfg, "set tz UTC+01:00", out, sizeof(out));
     CHECK_STR(cfg.timezone, "UTC+01:00");
+    cli_execute(&cfg, "set tz America/New_York", out, sizeof(out));
+    CHECK_STR(cfg.timezone, "America/New_York");
+    cli_execute(&cfg, "set tz Not/AZone", out, sizeof(out));
+    CHECK_STR(cfg.timezone, "America/New_York");
     CHECK(cli_execute(&cfg, "save", out, sizeof(out)) == CLI_ACTION_SAVE);
     CHECK(cli_execute(&cfg, "reboot", out, sizeof(out)) == CLI_ACTION_REBOOT);
 }

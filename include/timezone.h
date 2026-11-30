@@ -1,5 +1,5 @@
 /*
- * Flightcard - fixed-offset and UK civil time without tzdata.
+ * Flightcard - IANA timezone rules and fixed offsets without tzdata.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -13,6 +13,9 @@
 /* Seconds east of UTC at the supplied UTC instant. Unrecognised names fall
  * back to UTC and log once. */
 int fc_tz_offset_at(uint32_t epoch, const char *tz);
+
+/* True for an IANA zone name in the built-in table or a fixed offset. */
+bool fc_timezone_valid(const char *tz);
 
 /* Convert a UTC epoch to local civil time. */
 void fc_localtime(uint32_t epoch, const char *tz, struct tm *out);

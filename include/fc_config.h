@@ -25,23 +25,20 @@ typedef struct {
     float radius_km, max_alt_ft;
     uint16_t poll_seconds;
     char timezone[32];
-    uint8_t auto_brightness;
-    uint8_t palette;            /* 0 auto, 1 cabin, 2 amber */
+    uint8_t palette;            /* 1 cabin, 2 amber */
     uint8_t wifi_power_save;    /* 0 disabled (default), 1 enabled */
     uint8_t demo_mode;
     float fixed_brightness;
-    float night_lux;
     uint32_t seed_epoch;        /* optional fallback time; 0 = none */
 } config_t;
 
 enum {
-    FC_PALETTE_AUTO = 0,
     FC_PALETTE_CABIN = 1,
     FC_PALETTE_AMBER = 2,
 };
 
 #define FC_CONFIG_MAGIC 0x54474C46u
-#define FC_CONFIG_VERSION 1u
+#define FC_CONFIG_VERSION 2u
 
 /* Defaults are populated by config_defaults(). */
 void config_defaults(config_t *cfg);

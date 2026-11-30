@@ -11,7 +11,7 @@ SRC := test_main.c \
   $(ROOT)/src/timezone.c $(ROOT)/src/format.c $(ROOT)/src/ranking.c \
   $(ROOT)/src/types.c $(ROOT)/src/json.c $(ROOT)/src/http.c \
   $(ROOT)/src/dns_proto.c $(ROOT)/src/ntp.c $(ROOT)/src/clock.c \
-  $(ROOT)/src/config_store.c $(ROOT)/src/cli.c $(ROOT)/src/light.c \
+  $(ROOT)/src/config_store.c $(ROOT)/src/cli.c \
   $(ROOT)/src/demo.c $(ROOT)/src/sprite.c $(ROOT)/src/log.c \
   $(ROOT)/assets/generated/fc_types.c $(ROOT)/assets/generated/fc_sprites.c
 

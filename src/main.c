@@ -8,11 +8,9 @@
 #include "config_store.h"
 #include "demo.h"
 #include "display.h"
-#include "light.h"
 #include "log.h"
 #include "net.h"
 #include "platform.h"
-#include "sensors.h"
 #include "ui.h"
 #include "fc_config.h"
 
@@ -24,7 +22,6 @@
 #include "pico/stdlib.h"
 
 #include <stdio.h>
-#include <string.h>
 
 #define DISPLAY_STACK_WORDS (12 * 1024 / 4)
 #define NET_STACK_WORDS     (16 * 1024 / 4)
@@ -62,22 +59,17 @@ static void display_task(void *arg)
     uint32_t last_seq = 0;
     bool card_active = false;
     uint32_t card_ms = 0;
-    uint32_t last_light = 0;
-    float lux_samples[5] = {0};
-    int lux_count = 0;
     int palette = (cfg->palette == FC_PALETTE_AMBER) ? FC_PALETTE_AMBER
                                                      : FC_PALETTE_CABIN;
-    if (cfg->palette == FC_PALETTE_AUTO) palette = FC_PALETTE_CABIN;
     ui_set_palette(palette);
 
-    float brightness = cfg->auto_brightness ? 0.05f : cfg->fixed_brightness;
+    float brightness = cfg->fixed_brightness;
     if (brightness < 0.0f || brightness > 1.0f) brightness = 0.40f;
     display_set_backlight(brightness);
 
     uint32_t demo_phase_ms = (uint32_t)fc_monotonic_ms();
     unsigned demo_index = 0;
     bool demo_showing_card = false;
-    uint32_t next_rtc_ms = 0;
 
     watchdog_enable(8000, false);
 
@@ -120,53 +112,6 @@ static void display_task(void *arg)
                 card_active = false;
             }
             ui_update_clock();
-        }
-
-        /* Ambient light: sample every 2 s, average five readings. */
-        if (sensors_light_present()
-            && (uint32_t)(now - last_light) >= 2000u) {
-            last_light = now;
-            float lux = 0.0f;
-            if (sensors_read_lux(&lux)) {
-                if (lux_count < 5) lux_samples[lux_count++] = lux;
-                else {
-                    memmove(lux_samples, lux_samples + 1, sizeof(float) * 4);
-                    lux_samples[4] = lux;
-                }
-                float avg = 0.0f;
-                for (int i = 0; i < lux_count; i++) avg += lux_samples[i];
-                avg /= (float)lux_count;
-
-                if (cfg->palette == FC_PALETTE_AUTO) {
-                    if (fc_palette_step(&palette, avg, cfg->night_lux)) {
-                        ui_set_palette(palette);
-                        LOG_I("palette: %s at %.1f lux",
-                              palette == FC_PALETTE_AMBER ? "amber" : "cabin",
-                              (double)avg);
-                    }
-                }
-                if (cfg->auto_brightness) {
-                    float target = fc_lux_to_brightness(avg);
-                    if (target < 0.05f) target = 0.05f;
-                    if (target > 0.45f) target = 0.45f;
-                    if (target > brightness + 0.02f || target < brightness - 0.02f) {
-                        brightness = fc_brightness_slew(brightness, target);
-                        display_set_backlight(brightness);
-                        LOG_I("light: %.1f lux -> brightness %.2f",
-                              (double)avg, (double)brightness);
-                    }
-                }
-            }
-        }
-
-        /* Keep an optional RTC within a few seconds of the network clock. */
-        if (sensors_rtc_present() && clock_is_valid()
-            && (int32_t)(now - next_rtc_ms) >= 0) {
-            if (sensors_rtc_write(clock_now_utc())) {
-                next_rtc_ms = now + 6u * 60u * 60u * 1000u;
-            } else {
-                next_rtc_ms = now + 10u * 60u * 1000u;
-            }
         }
 
         cli_poll();
@@ -233,13 +178,6 @@ int main(void)
     if (cfg->seed_epoch >= 1700000000u) {
         clock_set_utc(cfg->seed_epoch);
         LOG_I("clock: seeded from config (%lu)", (unsigned long)cfg->seed_epoch);
-    }
-
-    sensors_init();
-    uint32_t rtc_epoch = 0;
-    if (sensors_rtc_present() && sensors_rtc_read(&rtc_epoch)) {
-        clock_set_utc(rtc_epoch);
-        LOG_I("clock: read RTC (%lu)", (unsigned long)rtc_epoch);
     }
 
     if (cfg->demo_mode) {

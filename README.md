@@ -6,8 +6,8 @@ Display Pack 2.8 and talks directly to the public [adsb.fi](https://adsb.fi)
 feed over WiFi — no API key or account required.
 
 This repository contains the C / FreeRTOS firmware. Two tasks share the two
-RP2350 cores: the display task owns the panel, clock, sensors and USB CLI, and
-the network task owns WiFi, NTP, DNS, TLS/HTTPS, feed parsing and enrichment.
+RP2350 cores: the display task owns the panel, clock and USB CLI, and the
+network task owns WiFi, NTP, DNS, TLS/HTTPS, feed parsing and enrichment.
 The display therefore keeps ticking while the network is slow or offline.
 
 Features:
@@ -16,9 +16,6 @@ Features:
 - Clock plus a route-band card for the best current flight (callsign, type,
   route, altitude, speed, distance).
 - Ranks nearby aircraft by apparent size, with altitude/radius/speed filters.
-- Optional BH1750 ambient-light sensor for automatic brightness and a
-  day/night palette.
-- Optional DS3231 or PCF8563 RTC so the clock survives a power cut.
 - WiFi credentials and monitoring location can be baked in at build time or
   provisioned over the USB serial CLI.
 - Hardware watchdog, bounded network timeouts and separate core affinities so
@@ -32,9 +29,6 @@ Features:
 | Pimoroni Pico Display Pack 2.8 (PIM715) | Yes | 320 × 240 ST7789 over SPI, plugs onto the Pico headers. |
 | Micro-USB **data** cable | Yes | Many charge-only cables will not enumerate. |
 | 5 V USB supply, ≥ 1 A | Yes | A marginal supply can make WiFi association unreliable. |
-| BH1750 light sensor | Optional | I2C, address `0x23`. Enables auto brightness and palette switching. |
-| DS3231 or PCF8563 RTC | Optional | I2C, addresses `0x68` or `0x51`; keeps time without WiFi. |
-| 4-pin JST-SH / Qw/ST cable | Optional | For the I2C sensors. |
 | Enclosure or stand | Optional | The display pack is fine on a desk as-is. |
 
 ### Wiring
@@ -49,16 +43,6 @@ these display pins (the PIM715 defaults):
 | CS | 17 |
 | DC | 16 |
 | Backlight | 20 |
-
-Optional I2C devices go on **I2C0**:
-
-| Signal | GPIO |
-|---|---|
-| SDA | 4 |
-| SCL | 5 |
-
-Connect sensors to `3V3` and `GND` as well. BH1750 is detected at `0x23`, a
-DS3231 at `0x68`, and a PCF8563 at `0x51`; absent devices are simply skipped.
 
 ## Build
 
@@ -191,7 +175,7 @@ set radius 12
 set ceiling 8000
 set poll 10
 set tz UTC
-set palette auto
+set palette cabin
 save
 reboot
 ```
@@ -207,10 +191,8 @@ Useful commands:
 | `set radius <km>` / `set ceiling <ft>` | Set filter limits. |
 | `set poll <seconds>` | Feed refresh interval (1–3600). |
 | `set tz <name>` | `UTC`, `GMT`, `Europe/London`, `Europe/Dublin`, `Europe/Lisbon`, or a fixed offset. |
-| `set palette <auto\|cabin\|amber>` | `auto` switches on ambient light if a BH1750 is fitted. |
+| `set palette <cabin\|amber>` | Select the display colour palette. |
 | `set brightness <0..1>` | Fixed backlight level. |
-| `set auto_brightness <0\|1>` | Use the BH1750 for brightness. |
-| `set night <lux>` | Light threshold for the auto palette. |
 | `set wifi_power_save <0\|1>` | Enable CYW43 power save on a marginal supply. |
 | `set demo <0\|1>` | Demo cards, no WiFi or feed. |
 | `save` | Commit the config to flash. |
@@ -243,7 +225,7 @@ mode with `set demo 0`, `save`, `reboot`.
 ## Host tests
 
 The portable logic (parsing, ranking, timezones, config, CLI, formatting,
-brightness policy, demo cards) has host unit tests. They need no Pico SDK:
+demo cards) has host unit tests. They need no Pico SDK:
 
 ```bash
 make -C tests run
@@ -251,14 +233,13 @@ make -C tests run
 
 The test build regenerates `assets/generated/` from the checked-in fonts,
 sprites, type table and certificates. A healthy run ends with
-`126 checks, 0 failures`. See [`tests/README.md`](tests/README.md) for the
+`117 checks, 0 failures`. See [`tests/README.md`](tests/README.md) for the
 optional LVGL render probe.
 
 ## How it works
 
 - **Display task (core 0):** ST7789 init/rotation, SPI DMA flush, LVGL clock
-  and card, BH1750 sampling, optional RTC, backlight PWM, USB CLI polling and
-  the hardware watchdog.
+  and card, backlight PWM, USB CLI polling and the hardware watchdog.
 - **Network task (core 1):** CYW43 WiFi, NTP, bounded DNS with cache, TLS 1.2
   with certificate verification, the adsb.fi v3 feed, ranking, and adsbdb
   type/route enrichment. Cards are published through a length-1 queue.
@@ -284,8 +265,6 @@ certificate PEMs. Nothing generated is committed.
 - **Isolating display problems:** configure with `-DFC_DISPLAY_DMA=OFF` for a
   blocking-SPI build. `-DFC_SMP=OFF` builds a single-core variant, which is
   experimental; the SMP build is the supported path.
-- **Sensors not detected:** verify I2C0 on GPIO 4/5, 3.3 V power and the
-  addresses above. The firmware logs what it finds at boot.
 - **Credentials changed but the board still uses the old ones:** saved config
   in flash wins over build defaults. Use the CLI (`set ...`, `save`,
   `reboot`) or erase the config sectors.

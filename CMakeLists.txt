@@ -205,12 +205,10 @@ set(FC_SOURCES
     src/format.c
     src/http.c
     src/json.c
-    src/light.c
     src/log.c
     src/net.c
     src/ntp.c
     src/ranking.c
-    src/sensors.c
     src/sprite.c
     src/tls_http.c
     src/timezone.c
@@ -255,7 +253,6 @@ target_link_libraries(flightcard PRIVATE
     hardware_spi
     hardware_dma
     hardware_pwm
-    hardware_i2c
     hardware_watchdog
     FreeRTOS-Kernel
     FreeRTOS-Kernel-Heap4

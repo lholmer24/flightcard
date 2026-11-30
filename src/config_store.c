@@ -39,7 +39,7 @@
 #include "pico/platform.h"
 #endif
 
-#define CONFIG_WIRE_SIZE 176u
+#define CONFIG_WIRE_SIZE 172u
 #define CONFIG_RECORD_SIZE 256u
 #define CONFIG_SECTOR_COUNT 2u
 
@@ -74,12 +74,10 @@ void config_defaults(config_t *cfg)
     cfg->max_alt_ft = FC_BUILD_MAX_ALT_FT;
     cfg->poll_seconds = 10;
     snprintf(cfg->timezone, sizeof(cfg->timezone), "%s", FC_BUILD_TIMEZONE);
-    cfg->auto_brightness = 0;
-    cfg->palette = FC_PALETTE_AUTO;
+    cfg->palette = FC_PALETTE_CABIN;
     cfg->wifi_power_save = 0;
     cfg->demo_mode = 0;
     cfg->fixed_brightness = 0.40f;
-    cfg->night_lux = 20.0f;
     cfg->seed_epoch = 0;
 }
 
@@ -154,13 +152,11 @@ size_t config_serialize(const config_t *cfg, uint8_t *buf, size_t cap)
     put_f32(buf + 122, cfg->max_alt_ft);
     put_u16(buf + 126, cfg->poll_seconds);
     memcpy(buf + 128, cfg->timezone, 32);
-    buf[160] = cfg->auto_brightness;
-    buf[161] = cfg->palette;
-    buf[162] = cfg->wifi_power_save;
-    buf[163] = cfg->demo_mode;
+    buf[160] = cfg->palette;
+    buf[161] = cfg->wifi_power_save;
+    buf[162] = cfg->demo_mode;
     put_f32(buf + 164, cfg->fixed_brightness);
-    put_f32(buf + 168, cfg->night_lux);
-    put_u32(buf + 172, cfg->seed_epoch);
+    put_u32(buf + 168, cfg->seed_epoch);
 
     uint32_t crc = fc_crc32(buf, CONFIG_WIRE_SIZE);
     put_u32(buf + 8, crc);
@@ -173,8 +169,7 @@ static bool plausible(const config_t *cfg)
     if (cfg->radius_km <= 0.0f || cfg->radius_km > 500.0f) return false;
     if (cfg->max_alt_ft < 0.0f || cfg->max_alt_ft > 60000.0f) return false;
     if (cfg->fixed_brightness < 0.0f || cfg->fixed_brightness > 1.0f) return false;
-    if (cfg->night_lux < 0.0f || cfg->night_lux > 100000.0f) return false;
-    if (cfg->palette > FC_PALETTE_AMBER) return false;
+    if (cfg->palette < FC_PALETTE_CABIN || cfg->palette > FC_PALETTE_AMBER) return false;
     if (cfg->home_lat < -90.0f || cfg->home_lat > 90.0f) return false;
     if (cfg->home_lon < -180.0f || cfg->home_lon > 180.0f) return false;
     return cfg->timezone[0] != '\0';
@@ -210,13 +205,11 @@ bool config_deserialize(config_t *cfg, const uint8_t *buf, size_t len)
     c.poll_seconds = get_u16(buf + 126);
     memcpy(c.timezone, buf + 128, 31);
     c.timezone[31] = '\0';
-    c.auto_brightness = buf[160];
-    c.palette = buf[161];
-    c.wifi_power_save = buf[162];
-    c.demo_mode = buf[163];
+    c.palette = buf[160];
+    c.wifi_power_save = buf[161];
+    c.demo_mode = buf[162];
     c.fixed_brightness = get_f32(buf + 164);
-    c.night_lux = get_f32(buf + 168);
-    c.seed_epoch = get_u32(buf + 172);
+    c.seed_epoch = get_u32(buf + 168);
 
     if (!plausible(&c)) return false;
     *cfg = c;

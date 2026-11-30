@@ -11,7 +11,6 @@
 #include "format.h"
 #include "http.h"
 #include "json.h"
-#include "light.h"
 #include "ntp.h"
 #include "ranking.h"
 #include "sprite.h"
@@ -308,7 +307,7 @@ static void test_config_cli(void)
 
     uint8_t wire[256];
     size_t n = config_serialize(&cfg, wire, sizeof(wire));
-    CHECK(n == 176);
+    CHECK(n == 172);
     config_t copy;
     CHECK(config_deserialize(&copy, wire, n));
     CHECK(copy.poll_seconds == cfg.poll_seconds);
@@ -340,20 +339,8 @@ static void test_config_cli(void)
     CHECK(cli_execute(&cfg, "reboot", out, sizeof(out)) == CLI_ACTION_REBOOT);
 }
 
-static void test_light_demo_sprite(void)
+static void test_demo_sprite(void)
 {
-    CHECK(fabsf(fc_lux_to_brightness(0.0f) - 0.05f) < 0.001f);
-    CHECK(fabsf(fc_lux_to_brightness(100.0f) - 0.30f) < 0.01f);
-    CHECK(fabsf(fc_lux_to_brightness(1000.0f) - 0.45f) < 0.01f);
-    CHECK(fabsf(fc_lux_to_brightness(100000.0f) - 0.45f) < 0.001f);
-
-    int mode = FC_PALETTE_CABIN;
-    CHECK(fc_palette_step(&mode, 10.0f, 20.0f));
-    CHECK(mode == FC_PALETTE_AMBER);
-    CHECK(!fc_palette_step(&mode, 25.0f, 20.0f));
-    CHECK(fc_palette_step(&mode, 33.0f, 20.0f));
-    CHECK(mode == FC_PALETTE_CABIN);
-
     const card_msg_t *card = fc_demo_card(0);
     CHECK(card->valid);
     CHECK_STR(card->flight.type, "A388");
@@ -400,7 +387,7 @@ int main(void)
     test_http();
     test_dns_ntp();
     test_config_cli();
-    test_light_demo_sprite();
+    test_demo_sprite();
     test_clock();
 
     printf("%d checks, %d failures\n", checks, failures);

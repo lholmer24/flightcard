@@ -65,7 +65,7 @@ def main() -> int:
     ap.add_argument("--ceiling", type=float)
     ap.add_argument("--poll", type=int)
     ap.add_argument("--tz")
-    ap.add_argument("--palette", choices=("auto", "cabin", "amber"))
+    ap.add_argument("--palette", choices=("cabin", "amber"))
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--show", action="store_true",
                     help="print the current config and exit")

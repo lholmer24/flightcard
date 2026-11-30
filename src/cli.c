@@ -61,9 +61,8 @@ static bool parse_uint(const char *s, unsigned long *out)
 static const char *palette_name(int p)
 {
     switch (p) {
-    case FC_PALETTE_CABIN: return "cabin";
     case FC_PALETTE_AMBER: return "amber";
-    default: return "auto";
+    default: return "cabin";
     }
 }
 
@@ -78,8 +77,6 @@ static void show_config(const config_t *c, char *out, size_t cap)
     append(out, cap, "timezone: %s\n", c->timezone);
     append(out, cap, "palette: %s\n", palette_name(c->palette));
     append(out, cap, "brightness: %.2f\n", (double)c->fixed_brightness);
-    append(out, cap, "auto_brightness: %u\n", (unsigned)c->auto_brightness);
-    append(out, cap, "night_lux: %.1f\n", (double)c->night_lux);
     append(out, cap, "demo: %u\n", (unsigned)c->demo_mode);
     append(out, cap, "wifi_power_save: %u\n", (unsigned)c->wifi_power_save);
     append(out, cap, "seed_epoch: %lu\n", (unsigned long)c->seed_epoch);
@@ -101,10 +98,8 @@ static void show_help(char *out, size_t cap)
            "  set ceiling <ft>\n"
            "  set poll <seconds>\n"
            "  set tz <Europe/London|UTC|UTC+01:00|+5.5>\n"
-           "  set palette <auto|cabin|amber>\n"
-           "  set night <lux>\n"
+           "  set palette <cabin|amber>\n"
            "  set brightness <0..1>\n"
-           "  set auto_brightness <0|1>\n"
            "  set demo <0|1>\n"
            "  set wifi_power_save <0|1>\n"
            "  save\n"
@@ -314,24 +309,13 @@ cli_action_t cli_execute(config_t *cfg, const char *line,
         return CLI_ACTION_NONE;
     }
     if (strcasecmp(key, "palette") == 0) {
-        if (strcasecmp(a, "auto") == 0) cfg->palette = FC_PALETTE_AUTO;
-        else if (strcasecmp(a, "cabin") == 0) cfg->palette = FC_PALETTE_CABIN;
+        if (strcasecmp(a, "cabin") == 0) cfg->palette = FC_PALETTE_CABIN;
         else if (strcasecmp(a, "amber") == 0) cfg->palette = FC_PALETTE_AMBER;
         else {
-            append(out, cap, "error: palette must be auto, cabin or amber\n");
+            append(out, cap, "error: palette must be cabin or amber\n");
             return CLI_ACTION_NONE;
         }
         append(out, cap, "palette set\n");
-        return CLI_ACTION_NONE;
-    }
-    if (strcasecmp(key, "night") == 0) {
-        float v;
-        if (!parse_float(a, &v) || v < 0.0f || v > 100000.0f) {
-            append(out, cap, "error: night must be 0..100000 lux\n");
-            return CLI_ACTION_NONE;
-        }
-        cfg->night_lux = v;
-        append(out, cap, "night threshold set\n");
         return CLI_ACTION_NONE;
     }
     if (strcasecmp(key, "brightness") == 0) {
@@ -344,16 +328,14 @@ cli_action_t cli_execute(config_t *cfg, const char *line,
         append(out, cap, "brightness set\n");
         return CLI_ACTION_NONE;
     }
-    if (strcasecmp(key, "auto_brightness") == 0
-        || strcasecmp(key, "demo") == 0
+    if (strcasecmp(key, "demo") == 0
         || strcasecmp(key, "wifi_power_save") == 0) {
         unsigned long v;
         if (!parse_uint(a, &v) || v > 1) {
             append(out, cap, "error: set %s <0|1>\n", key);
             return CLI_ACTION_NONE;
         }
-        if (strcasecmp(key, "auto_brightness") == 0) cfg->auto_brightness = (uint8_t)v;
-        else if (strcasecmp(key, "demo") == 0) cfg->demo_mode = (uint8_t)v;
+        if (strcasecmp(key, "demo") == 0) cfg->demo_mode = (uint8_t)v;
         else cfg->wifi_power_save = (uint8_t)v;
         append(out, cap, "%s set\n", key);
         return CLI_ACTION_NONE;

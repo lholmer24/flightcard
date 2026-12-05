@@ -361,6 +361,8 @@ static void test_config_cli(void)
     cli_execute(&cfg, "set tz Not/AZone", out, sizeof(out));
     CHECK_STR(cfg.timezone, "America/New_York");
     CHECK(cli_execute(&cfg, "save", out, sizeof(out)) == CLI_ACTION_SAVE);
+    CHECK(cli_execute(&cfg, "quit", out, sizeof(out)) == CLI_ACTION_QUIT);
+    CHECK(strstr(out, "reconnect") != NULL);
     CHECK(cli_execute(&cfg, "reboot", out, sizeof(out)) == CLI_ACTION_REBOOT);
 }
 

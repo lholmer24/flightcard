@@ -3,7 +3,7 @@
 A small always-on display that shows the most interesting aircraft flying near
 you, plus a clock. It runs on a Raspberry Pi Pico 2 W with a Pimoroni Pico
 Display Pack 2.8 and uses the public [adsb.fi](https://adsb.fi) feed over WiFi;
-no API key is required. This repository contains the C / FreeRTOS firmware.
+no API key is required.
 
 ## Requirements
 
@@ -44,8 +44,7 @@ The result is `build/flightcard.uf2`.
 Optional first-boot WiFi and location defaults can be supplied at configure
 time with `FC_WIFI_SSID`, `FC_WIFI_PASSWORD`, `FC_HOME_LAT`, `FC_HOME_LON`,
 `FC_TIMEZONE`, `FC_RADIUS_KM`, and `FC_MAX_ALT_FT`. Saved CLI settings override
-these defaults. Do not share a build directory or UF2 made with real
-credentials.
+these defaults.
 
 ## Flash
 
@@ -60,7 +59,10 @@ Reflashing preserves the provisioned settings.
 
 ## Provision
 
-Connect the board normally and open the USB serial port:
+Connect the board normally and open the USB serial port. The port is usually
+`/dev/ttyACM0`, but the number can change if other
+serial devices are connected or the board has been plugged in again. Check with
+`ls /dev/ttyACM*`.
 
 ```bash
 screen /dev/ttyACM0 115200
@@ -79,23 +81,13 @@ reboot
 Time zones use IANA names such as `America/New_York`, `Asia/Tokyo`, or
 `Australia/Sydney`; fixed offsets such as `UTC+05:30` also work.
 
-Use `help` for all CLI commands and `show` to inspect the current config and
-network state. The helper script can provision without putting the password in
-shell history:
-
-```bash
-python3 tools/provision.py --port /dev/ttyACM0 \
-  --lat 40.7128 --lon -74.0060 --tz UTC
-```
-
-Use `python3 tools/provision.py --show` to read the config without changing it.
 
 For display testing without WiFi, use `set demo 1`, `save`, `reboot`.
 
 ## Controls
 
 - **A / B**: backlight brightness up/down.
-- **X**: toggle the cabin and amber colour palettes.
+- **X**: toggle colour palettes.
 - **Y**: toggle the on-screen network debug log.
 
 ## Tests

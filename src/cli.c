@@ -23,6 +23,7 @@
 #include "net.h"
 #include "pico/async_context_freertos.h"
 #include "pico/cyw43_arch.h"
+#include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
 #include "task.h"
 #endif
@@ -103,6 +104,7 @@ static void show_help(char *out, size_t cap)
            "  set demo <0|1>\n"
            "  set wifi_power_save <0|1>\n"
            "  save\n"
+           "  quit                   (leave the interactive CLI)\n"
            "  reboot\n");
 }
 
@@ -181,6 +183,12 @@ cli_action_t cli_execute(config_t *cfg, const char *line,
     if (strcasecmp(cmd, "save") == 0) {
         append(out, cap, "saving configuration...\n");
         return CLI_ACTION_SAVE;
+    }
+    if (strcasecmp(cmd, "quit") == 0 || strcasecmp(cmd, "exit") == 0) {
+        append(out, cap,
+               "bye - close the terminal (Ctrl-A K in screen), then reconnect "
+               "to resume\n");
+        return CLI_ACTION_QUIT;
     }
     if (strcasecmp(cmd, "reboot") == 0) {
         append(out, cap, "rebooting...\n");
@@ -342,8 +350,28 @@ cli_action_t cli_execute(config_t *cfg, const char *line,
 
 #ifndef FC_HOST_TEST
 
-static char line_buf[192];
+#define CLI_LINE_MAX 192
+#define CLI_HISTORY_MAX 8
+#define CLI_PROMPT "fc> "
+
+static char line_buf[CLI_LINE_MAX];
 static size_t line_len;
+static size_t line_cursor;
+static bool line_active;
+static bool usb_connected;
+static bool cli_paused;
+
+static char history[CLI_HISTORY_MAX][CLI_LINE_MAX];
+static size_t history_head;
+static size_t history_count;
+static size_t history_pos;          /* 0 = current line, 1 = newest, ... */
+static char history_draft[CLI_LINE_MAX];
+static size_t history_draft_len;
+
+enum { ESC_NONE = 0, ESC_SEEN, ESC_CSI, ESC_SS3 };
+static int esc_state;
+static int esc_param;
+static bool swallow_lf;
 
 void cli_printf(const char *fmt, ...)
 {
@@ -351,34 +379,311 @@ void cli_printf(const char *fmt, ...)
     va_start(ap, fmt);
     vprintf(fmt, ap);
     va_end(ap);
+    fflush(stdout);
+}
+
+static void line_render(void)
+{
+    cli_printf("\r\x1b[2K%s%.*s", CLI_PROMPT, (int)line_len, line_buf);
+    if (line_len > line_cursor) {
+        cli_printf("\x1b[%uD", (unsigned)(line_len - line_cursor));
+    }
+}
+
+static void line_activate(void)
+{
+    line_active = true;
+    line_render();
+}
+
+static void line_load(const char *text, size_t len)
+{
+    if (len >= CLI_LINE_MAX) len = CLI_LINE_MAX - 1;
+    memcpy(line_buf, text, len);
+    line_len = len;
+    line_cursor = len;
+    line_render();
+}
+
+static void line_clear(void)
+{
+    line_len = 0;
+    line_cursor = 0;
+    history_pos = 0;
+}
+
+static void history_add(const char *text, size_t len)
+{
+    if (len == 0 || len >= CLI_LINE_MAX) return;
+    if (history_count > 0) {
+        size_t last = (history_head + CLI_HISTORY_MAX - 1) % CLI_HISTORY_MAX;
+        if (strlen(history[last]) == len
+            && memcmp(history[last], text, len) == 0) {
+            return;
+        }
+    }
+    memcpy(history[history_head], text, len);
+    history[history_head][len] = '\0';
+    history_head = (history_head + 1) % CLI_HISTORY_MAX;
+    if (history_count < CLI_HISTORY_MAX) history_count++;
+}
+
+static const char *history_entry(size_t pos)
+{
+    size_t index = (history_head + CLI_HISTORY_MAX - pos) % CLI_HISTORY_MAX;
+    return history[index];
+}
+
+static void history_previous(void)
+{
+    if (history_pos >= history_count) return;
+    if (history_pos == 0) {
+        memcpy(history_draft, line_buf, line_len);
+        history_draft_len = line_len;
+    }
+    history_pos++;
+    const char *entry = history_entry(history_pos);
+    line_load(entry, strlen(entry));
+}
+
+static void history_following(void)
+{
+    if (history_pos == 0) return;
+    history_pos--;
+    if (history_pos == 0) {
+        line_load(history_draft, history_draft_len);
+    } else {
+        const char *entry = history_entry(history_pos);
+        line_load(entry, strlen(entry));
+    }
+}
+
+static void line_backspace(void)
+{
+    if (line_cursor == 0) return;
+    memmove(line_buf + line_cursor - 1, line_buf + line_cursor,
+            line_len - line_cursor);
+    line_len--;
+    line_cursor--;
+    line_render();
+}
+
+static void line_delete(void)
+{
+    if (line_cursor >= line_len) return;
+    memmove(line_buf + line_cursor, line_buf + line_cursor + 1,
+            line_len - line_cursor - 1);
+    line_len--;
+    line_render();
+}
+
+static void line_delete_word(void)
+{
+    size_t start = line_cursor;
+    while (start > 0 && isspace((unsigned char)line_buf[start - 1])) start--;
+    while (start > 0 && !isspace((unsigned char)line_buf[start - 1])) start--;
+    if (start == line_cursor) return;
+    memmove(line_buf + start, line_buf + line_cursor,
+            line_len - line_cursor);
+    line_len -= line_cursor - start;
+    line_cursor = start;
+    line_render();
+}
+
+static void line_insert(char ch)
+{
+    if (line_len + 1 >= CLI_LINE_MAX) return;
+    if (line_cursor == line_len) {
+        line_buf[line_len++] = ch;
+        line_cursor++;
+        cli_printf("%c", ch);
+    } else {
+        memmove(line_buf + line_cursor + 1, line_buf + line_cursor,
+                line_len - line_cursor);
+        line_buf[line_cursor++] = ch;
+        line_len++;
+        line_render();
+    }
+}
+
+static void line_submit(void)
+{
+    cli_printf("\n");
+    line_active = false;
+    line_buf[line_len] = '\0';
+    history_add(line_buf, line_len);
+
+    if (line_len > 0) {
+        char out[1200];
+        cli_action_t action = cli_execute(config_store_mutable(), line_buf,
+                                          out, sizeof(out));
+        if (out[0]) cli_printf("%s", out);
+        if (action == CLI_ACTION_SAVE) {
+            bool ok = config_store_save();
+            cli_printf(ok ? "saved\n" : "save failed\n");
+        } else if (action == CLI_ACTION_REBOOT) {
+            cli_printf("rebooting\n");
+            sleep_ms(100);
+            watchdog_reboot(0, 0, 10);
+            while (true) tight_loop_contents();
+        } else if (action == CLI_ACTION_QUIT) {
+            line_clear();
+            line_active = false;
+            cli_paused = true;
+            return;
+        }
+    }
+
+    line_clear();
+    line_activate();
+}
+
+static void handle_escape(int ch)
+{
+    if (esc_state == ESC_SEEN) {
+        if (ch == '[') {
+            esc_state = ESC_CSI;
+            esc_param = 0;
+        } else if (ch == 'O') {
+            esc_state = ESC_SS3;
+        } else {
+            esc_state = ESC_NONE;
+        }
+        return;
+    }
+
+    if (esc_state == ESC_CSI) {
+        if (ch >= '0' && ch <= '9') {
+            esc_param = esc_param * 10 + (ch - '0');
+            return;
+        }
+        if (ch == ';') {
+            esc_param = 0;
+            return;
+        }
+        if (ch == 'A') {
+            history_previous();
+        } else if (ch == 'B') {
+            history_following();
+        } else if (ch == 'C') {
+            if (line_cursor < line_len) line_cursor++;
+            line_render();
+        } else if (ch == 'D') {
+            if (line_cursor > 0) line_cursor--;
+            line_render();
+        } else if (ch == 'H') {
+            line_cursor = 0;
+            line_render();
+        } else if (ch == 'F') {
+            line_cursor = line_len;
+            line_render();
+        } else if (ch == '~') {
+            if (esc_param == 3) {
+                line_delete();
+            } else if (esc_param == 1) {
+                line_cursor = 0;
+                line_render();
+            } else if (esc_param == 4) {
+                line_cursor = line_len;
+                line_render();
+            }
+        }
+        esc_state = ESC_NONE;
+        return;
+    }
+
+    if (esc_state == ESC_SS3) {
+        if (ch == 'A') history_previous();
+        else if (ch == 'B') history_following();
+        else if (ch == 'C' && line_cursor < line_len) {
+            line_cursor++;
+            line_render();
+        } else if (ch == 'D' && line_cursor > 0) {
+            line_cursor--;
+            line_render();
+        }
+        esc_state = ESC_NONE;
+    }
+}
+
+bool cli_line_suspend(void)
+{
+    if (!line_active) return false;
+    cli_printf("\r\x1b[2K");
+    return true;
+}
+
+void cli_line_resume(void)
+{
+    if (line_active) line_render();
 }
 
 void cli_poll(void)
 {
-    for (int i = 0; i < 32; i++) {
+    bool connected = stdio_usb_connected();
+    if (connected && !usb_connected) {
+        line_clear();
+        esc_state = ESC_NONE;
+        swallow_lf = false;
+        cli_paused = false;
+        cli_printf("\nFlightcard CLI - type 'help' for commands\n");
+        line_activate();
+    }
+    usb_connected = connected;
+
+    for (int i = 0; i < 64; i++) {
         int ch = getchar_timeout_us(0);
         if (ch == PICO_ERROR_TIMEOUT) break;
+        if (cli_paused) continue;
+
+        if (swallow_lf) {
+            swallow_lf = false;
+            if (ch == '\n') continue;
+        }
+        if (esc_state != ESC_NONE) {
+            handle_escape(ch);
+            continue;
+        }
+
         if (ch == '\r' || ch == '\n') {
-            if (line_len == 0) continue;
-            line_buf[line_len] = '\0';
-            line_len = 0;
-            char out[1200];
-            cli_action_t action = cli_execute(config_store_mutable(), line_buf,
-                                              out, sizeof(out));
-            if (out[0]) cli_printf("%s", out);
-            if (action == CLI_ACTION_SAVE) {
-                bool ok = config_store_save();
-                cli_printf(ok ? "saved\n" : "save failed\n");
-            } else if (action == CLI_ACTION_REBOOT) {
-                cli_printf("rebooting\n");
-                sleep_ms(100);
-                watchdog_reboot(0, 0, 10);
-                while (true) tight_loop_contents();
-            }
+            swallow_lf = (ch == '\r');
+            line_submit();
+        } else if (ch == 0x1B) {
+            esc_state = ESC_SEEN;
         } else if (ch == 0x7F || ch == 0x08) {
-            if (line_len) line_len--;
-        } else if (ch >= 32 && ch < 127 && line_len + 1 < sizeof(line_buf)) {
-            line_buf[line_len++] = (char)ch;
+            line_backspace();
+        } else if (ch == 0x01) {
+            line_cursor = 0;
+            line_render();
+        } else if (ch == 0x02) {
+            if (line_cursor > 0) line_cursor--;
+            line_render();
+        } else if (ch == 0x03) {
+            cli_printf("^C\n");
+            line_clear();
+            line_activate();
+        } else if (ch == 0x04) {
+            /* End of transmission is a no-op over CDC. */
+        } else if (ch == 0x05) {
+            line_cursor = line_len;
+            line_render();
+        } else if (ch == 0x06) {
+            if (line_cursor < line_len) line_cursor++;
+            line_render();
+        } else if (ch == 0x0B) {
+            line_len = line_cursor;
+            line_render();
+        } else if (ch == 0x0C) {
+            cli_printf("\x1b[2J\x1b[H");
+            line_activate();
+        } else if (ch == 0x15) {
+            line_clear();
+            line_render();
+        } else if (ch == 0x17) {
+            line_delete_word();
+        } else if (ch >= 32 && ch < 127) {
+            if (!line_active) line_activate();
+            line_insert((char)ch);
         }
     }
 }
@@ -387,4 +692,6 @@ void cli_poll(void)
 
 void cli_printf(const char *fmt, ...) { (void)fmt; }
 void cli_poll(void) {}
+bool cli_line_suspend(void) { return false; }
+void cli_line_resume(void) {}
 #endif

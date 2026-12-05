@@ -7,7 +7,7 @@ make -C tests run
 ```
 
 The type and sprite tables are generated automatically into
-`assets/generated/`. A healthy run ends with `145 checks, 0 failures`.
+`assets/generated/`. A healthy run ends with `147 checks, 0 failures`.
 
 The tests cover timezone rules, ranking and filtering, jsmn feed parsing, HTTP
 parsing, DNS and NTP wire formats, config CRC/serialisation and v1 migration,

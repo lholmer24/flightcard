@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "log.h"
+#include "cli.h"
 #include "platform.h"
 
 #include <stdarg.h>
@@ -107,11 +108,20 @@ void fc_log(const char *fmt, ...)
 
     log_history_append((uint32_t)ms, text);
 
+#ifndef FC_HOST_TEST
+    /* Move async log output off a line that is being edited, then restore it. */
+    bool restore_line = cli_line_suspend();
+#endif
+
     printf("[%lu.%03lu] ", (unsigned long)(ms / 1000u),
            (unsigned long)(ms % 1000u));
     vprintf(fmt, ap);
     va_end(ap);
     printf("\n");
+
+#ifndef FC_HOST_TEST
+    if (restore_line) cli_line_resume();
+#endif
 }
 
 void fc_log_hexdump(const void *data, unsigned len)
